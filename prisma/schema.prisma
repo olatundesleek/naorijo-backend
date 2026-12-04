@@ -81,6 +81,39 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum SmsMessageStatus {
+  PENDING
+  QUEUED
+  PROCESSING
+  SUBMITTED
+  SENT
+  DELIVERED
+  FAILED
+  REJECTED
+  CANCELLED
+  UNKNOWN
+}
+
+enum SmsWalletTransactionType {
+  CREDIT
+  DEBIT
+  REFUND
+  REVERSAL
+}
+
+enum SmsWalletTransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+enum SmsProviderStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
 model User {
   id              String          @id @default(cuid())
   displayId       String          @unique
@@ -176,6 +209,13 @@ model Company {
   invitations             Invitation[]
   idempotencyKeys         IdempotencyKey[]
   printExportJobs         PrintExportJob[]
+  smsSettings             SmsCompanySetting?
+  smsWallet               SmsWallet?
+  smsIncomingMessages     SmsIncomingMessage[]
+  smsVerificationRequests SmsVerificationRequest[]
+  smsOutgoingMessages     SmsOutgoingMessage[]
+  smsTransactions         SmsTransaction[]
+  smsAuditLogs            SmsAuditLog[]
 
   @@index([verificationStatus, createdAt])
 }
@@ -467,4 +507,250 @@ model Invitation {
   inviter     User             @relation("InvitationInviter", fields: [inviterId], references: [id], onDelete: Restrict)
 
   @@index([companyId, email, expiresAt])
+}
+
+model SmsGlobalSetting {
+  id                       String   @id @default("global")
+  smsVerificationEnabled   Boolean  @default(true)
+  smsIncomingProcessingEnabled Boolean @default(true)
+  smsOutgoingEnabled       Boolean  @default(true)
+  verificationKeyword      String   @default("NAORIJO")
+  perPhoneWindowSeconds    Int      @default(600)
+  perPhoneMaxAttempts      Int      @default(5)
+  perPhoneDailyMaxAttempts Int      @default(20)
+  perCodeWindowSeconds     Int      @default(600)
+  perCodeMaxAttempts       Int      @default(3)
+  responseTemplateValid    String   @default("NOR IJO: Your product verification was successful. Product: {productName}. Reference: {reference}.")
+  responseTemplateInvalid  String   @default("NOR IJO: We could not verify this code. Please check the code and try again.")
+  responseTemplateExpired  String   @default("NOR IJO: This product code is expired or no longer valid.")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+model SmsCompanySetting {
+  id                  String  @id @default(cuid())
+  companyId           String  @unique
+  smsVerificationEnabled Boolean @default(true)
+  smsOutgoingEnabled  Boolean @default(true)
+  restrictedByPlatform Boolean @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  company             Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model SmsProvider {
+  id            String           @id @default(cuid())
+  code          String           @unique
+  name          String
+  adapterType   String
+  status        SmsProviderStatus @default(ACTIVE)
+  apiUrl        String?
+  senderId      String?
+  receivingNumber String?
+  webhookSecret String?
+  config        Json?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  pricingRules  SmsPricingRule[]
+  outgoing      SmsOutgoingMessage[]
+  expenses      SmsProviderExpense[]
+
+  @@index([status, code])
+}
+
+model SmsPricingRule {
+  id               String   @id @default(cuid())
+  providerId       String
+  destinationPrefix String?
+  providerCostPerSegment Decimal @db.Decimal(12, 4)
+  sellingPricePerSegment Decimal @db.Decimal(12, 4)
+  currency         String   @default("NGN")
+  effectiveAt      DateTime @default(now())
+  status           String   @default("ACTIVE")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  provider         SmsProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@index([providerId, status, effectiveAt])
+  @@index([destinationPrefix, effectiveAt])
+}
+
+model SmsIncomingMessage {
+  id              String   @id @default(cuid())
+  providerId      String?
+  providerMessageId String
+  senderPhone     String
+  receivingNumber String?
+  messageTextHash String
+  payloadHash     String
+  normalizedCode  String?
+  companyId       String?
+  status          SmsMessageStatus @default(PENDING)
+  processedAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  verificationRequest SmsVerificationRequest?
+  company         Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@unique([providerId, providerMessageId])
+  @@index([companyId, createdAt])
+  @@index([senderPhone, createdAt])
+}
+
+model SmsVerificationRequest {
+  id              String   @id @default(cuid())
+  reference       String   @unique
+  incomingMessageId String? @unique
+  companyId       String?
+  itemId          String?
+  productId       String?
+  maskedCode      String?
+  maskedPhone     String?
+  verificationResult String?
+  status          String   @default("PENDING")
+  requestedAt     DateTime @default(now())
+  expiresAt       DateTime
+  processedAt     DateTime?
+  company         Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  incomingMessage SmsIncomingMessage? @relation(fields: [incomingMessageId], references: [id], onDelete: SetNull)
+  outgoing        SmsOutgoingMessage?
+  transaction     SmsTransaction?
+
+  @@index([companyId, requestedAt])
+  @@index([itemId, requestedAt])
+  @@index([status, expiresAt])
+}
+
+model SmsWallet {
+  id        String   @id @default(cuid())
+  companyId String   @unique
+  balance   Decimal  @db.Decimal(14, 4) @default(0)
+  currency  String   @default("NGN")
+  lowBalanceThreshold Decimal @db.Decimal(14, 4) @default(0)
+  lowBalanceNotifiedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  transactions SmsWalletTransaction[]
+  smsTransactions SmsTransaction[]
+}
+
+model SmsWalletTransaction {
+  id             String   @id @default(cuid())
+  reference      String   @unique
+  walletId       String
+  type           SmsWalletTransactionType
+  status         SmsWalletTransactionStatus @default(COMPLETED)
+  amount         Decimal  @db.Decimal(14, 4)
+  balanceBefore  Decimal  @db.Decimal(14, 4)
+  balanceAfter   Decimal  @db.Decimal(14, 4)
+  currency       String
+  reversalOfId   String?
+  outgoingSmsId  String?
+  providerReference String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  wallet         SmsWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  reversalOf     SmsWalletTransaction? @relation("SmsWalletReversal", fields: [reversalOfId], references: [id], onDelete: SetNull)
+  reversals      SmsWalletTransaction[] @relation("SmsWalletReversal")
+
+  @@index([walletId, createdAt])
+  @@index([outgoingSmsId])
+}
+
+model SmsOutgoingMessage {
+  id              String   @id @default(cuid())
+  verificationRequestId String @unique
+  providerId      String
+  companyId       String?
+  recipientPhone  String
+  recipientMasked String
+  responseText    String
+  segments        Int      @default(1)
+  status          SmsMessageStatus @default(PENDING)
+  providerMessageId String?
+  idempotencyKey  String   @unique
+  submittedAt     DateTime?
+  deliveredAt     DateTime?
+  failedAt        DateTime?
+  providerError   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  provider        SmsProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  company         Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  verificationRequest SmsVerificationRequest @relation(fields: [verificationRequestId], references: [id], onDelete: Restrict)
+  transaction     SmsTransaction?
+  expense         SmsProviderExpense?
+
+  @@index([providerId, status, createdAt])
+  @@index([companyId, createdAt])
+  @@index([providerMessageId])
+}
+
+model SmsTransaction {
+  id                 String   @id @default(cuid())
+  reference          String   @unique
+  verificationRequestId String @unique
+  outgoingSmsId      String   @unique
+  companyId          String?
+  walletId           String?
+  itemId             String?
+  productId          String?
+  maskedCode         String?
+  maskedPhone        String?
+  segments           Int
+  sellingPricePerSegment Decimal @db.Decimal(12, 4)
+  providerCostPerSegment Decimal @db.Decimal(12, 4)
+  companyAmount      Decimal @db.Decimal(14, 4)
+  providerCostEstimate Decimal @db.Decimal(14, 4)
+  providerCostActual Decimal? @db.Decimal(14, 4)
+  currency           String
+  status             SmsWalletTransactionStatus @default(COMPLETED)
+  reversalOfId       String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  company            Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  wallet             SmsWallet? @relation(fields: [walletId], references: [id], onDelete: SetNull)
+  verificationRequest SmsVerificationRequest @relation(fields: [verificationRequestId], references: [id], onDelete: Restrict)
+  outgoingSms        SmsOutgoingMessage @relation(fields: [outgoingSmsId], references: [id], onDelete: Restrict)
+  reversalOf         SmsTransaction? @relation("SmsTransactionReversal", fields: [reversalOfId], references: [id], onDelete: SetNull)
+  reversals          SmsTransaction[] @relation("SmsTransactionReversal")
+
+  @@index([companyId, createdAt])
+  @@index([status, createdAt])
+}
+
+model SmsProviderExpense {
+  id             String   @id @default(cuid())
+  outgoingSmsId  String   @unique
+  providerId     String
+  estimatedCost  Decimal  @db.Decimal(14, 4)
+  actualCost     Decimal? @db.Decimal(14, 4)
+  currency       String
+  actualCurrency String?
+  exchangeRate   Decimal? @db.Decimal(18, 8)
+  reconciled     Boolean  @default(false)
+  reconciliationRef String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  provider       SmsProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  outgoingSms    SmsOutgoingMessage @relation(fields: [outgoingSmsId], references: [id], onDelete: Restrict)
+
+  @@index([providerId, reconciled, createdAt])
+}
+
+model SmsAuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  companyId String?
+  action    String
+  scope     String
+  previousValue Json?
+  newValue  Json?
+  reason    String?
+  createdAt DateTime @default(now())
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([action, createdAt])
 }

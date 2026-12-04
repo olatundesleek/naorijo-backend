@@ -29,7 +29,14 @@ const envSchema = Joi.object({
   SMTP_PASSWORD: Joi.string().allow('').optional(),
   EMAIL_FROM: Joi.string().email({ tlds: { allow: false } }).default('no-reply@example.invalid'),
   PRINT_EXPORT_ENCRYPTION_KEY: Joi.string().allow('').optional(),
-  PAYMENT_WEBHOOK_SECRET: Joi.string().allow('').optional()
+  PAYMENT_WEBHOOK_SECRET: Joi.string().allow('').optional(),
+  SMS_PROVIDER_API_URL: Joi.string().uri().allow('').optional(),
+  SMS_PROVIDER_API_KEY: Joi.string().allow('').optional(),
+  SMS_WEBHOOK_SECRET: Joi.string().allow('').optional(),
+  SMS_PROVIDER: Joi.string().default('generic'),
+  SMS_SENDER_ID: Joi.string().allow('').optional(),
+  SMS_RECEIVING_NUMBER: Joi.string().allow('').optional(),
+  SMS_VERIFICATION_KEYWORD: Joi.string().trim().min(1).max(32).default('NAORIJO')
 }).unknown(true);
 
 const { error, value } = envSchema.validate(process.env, { abortEarly: false });

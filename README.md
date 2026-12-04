@@ -463,3 +463,15 @@ The default test run uses mocked PostgreSQL/Redis boundaries. Live PostgreSQL/Re
 ## External integrations and limitations
 
 No specific payment processor, checkout flow, print vendor, production SMTP account, geolocation provider, or email-delivery queue/retry system is included. A frontend must provide email verification, password reset, and invitation acceptance screens, and submit emailed tokens to the API.
+
+## SMS workers and provider integration
+
+Run BullMQ SMS workers separately from the HTTP server:
+
+```powershell
+npm.cmd run worker:sms
+```
+
+Configure `REDIS_URL` for both the API and workers. Configure the provider API through `SMS_PROVIDER_API_URL` and `SMS_PROVIDER_API_KEY`. Register a provider in the database or through the Super Admin SMS API and set its webhook secret to secure incoming webhooks. Incoming webhooks use `POST /api/v1/webhooks/sms/:providerId/incoming`; delivery receipts use `POST /api/v1/webhooks/sms/:providerId/delivery`.
+
+The generic HTTP adapter is provider-independent but not a live integration for a named provider. Live operation requires provider-specific payload mapping, credentials, signed webhook validation, and end-to-end testing.

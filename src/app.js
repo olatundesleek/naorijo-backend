@@ -10,6 +10,7 @@ import companyRoutes from './modules/companies/routes.js';
 import productRoutes from './modules/products/routes.js';
 import verificationRoutes from './modules/verification/routes.js';
 import platformAdminRoutes from './modules/platform-admin/routes.js';
+import smsRoutes from './modules/sms/routes.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 export const app = express();
@@ -26,6 +27,7 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Idempotency-Key', 'X-CSRF-Token']
 }));
 app.use('/api/v1/webhooks/payments', express.raw({ type: 'application/json', limit: '64kb' }), paymentRoutes);
+app.use('/api/v1/webhooks/sms', express.raw({ type: 'application/json', limit: '64kb' }), smsRoutes);
 app.use(express.json({ limit: '32kb', strict: true }));
 app.use(cookieParser());
 
@@ -36,5 +38,6 @@ app.use('/api/v1', productRoutes);
 app.use('/api/v1', billingRoutes);
 app.use('/api/v1/verify', verificationRoutes);
 app.use('/api/v1/platform-admin', platformAdminRoutes);
+app.use('/api/v1', smsRoutes);
 app.use(notFound);
 app.use(errorHandler);
