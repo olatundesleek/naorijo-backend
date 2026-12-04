@@ -5,7 +5,7 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/errorHandler.js';
 import { serializableTransaction } from '../../lib/serializableTransaction.js';
 import { getGlobalSettings, updateGlobalSettings, persistIncomingSms, creditSmsWallet } from './service.js';
-import { smsIncomingQueue, smsOutgoingQueue, smsDeliveryQueue } from './queues.js';
+import { smsIncomingQueue, smsOutgoingQueue, smsDeliveryQueue } from '../../lib/queues.js';
 
 const companySettingsSchema = Joi.object({
   smsVerificationEnabled: Joi.boolean().optional(),

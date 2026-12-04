@@ -466,11 +466,22 @@ No specific payment processor, checkout flow, print vendor, production SMTP acco
 
 ## SMS workers and provider integration
 
-Run BullMQ SMS workers separately from the HTTP server:
+The server automatically starts one background worker thread for email and SMS BullMQ jobs. Run:
 
 ```powershell
-npm.cmd run worker:sms
+npm.cmd run dev
+npm.cmd start
 ```
+
+For a separate worker process during deployment, run only the combined background worker:
+
+```powershell
+npm.cmd run worker
+```
+
+Do not run the standalone worker when it is already started by `npm run dev` or `npm start`, as that would duplicate job consumers.
+
+The Bull Board dashboard is available at `/api/v1/platform-admin/queues`. It requires an authenticated session and an active `PLATFORM_ADMIN` or `SUPER_ADMIN` membership; other platform roles are denied.
 
 Configure `REDIS_URL` for both the API and workers. Configure the provider API through `SMS_PROVIDER_API_URL` and `SMS_PROVIDER_API_KEY`. Register a provider in the database or through the Super Admin SMS API and set its webhook secret to secure incoming webhooks. Incoming webhooks use `POST /api/v1/webhooks/sms/:providerId/incoming`; delivery receipts use `POST /api/v1/webhooks/sms/:providerId/delivery`.
 

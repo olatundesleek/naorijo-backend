@@ -6,7 +6,7 @@ import { serializableTransaction } from '../../lib/serializableTransaction.js';
 import { hashVerificationCode, maskPhone, maskVerificationCode, normalizePhone } from '../../utils/crypto.js';
 import { submitVerification } from '../verification/service.js';
 import { submitSmsProvider, parseIncomingSmsProvider } from './provider.js';
-import { smsOutgoingQueue } from './queues.js';
+import { smsIncomingQueue, smsOutgoingQueue } from '../../lib/queues.js';
 
 function reference(prefix) {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');

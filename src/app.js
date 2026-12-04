@@ -11,6 +11,7 @@ import productRoutes from './modules/products/routes.js';
 import verificationRoutes from './modules/verification/routes.js';
 import platformAdminRoutes from './modules/platform-admin/routes.js';
 import smsRoutes from './modules/sms/routes.js';
+import { bullBoardMiddleware, bullBoardPath } from './modules/platform-admin/bullBoard.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 
 export const app = express();
@@ -32,6 +33,7 @@ app.use(express.json({ limit: '32kb', strict: true }));
 app.use(cookieParser());
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+app.use(bullBoardPath, ...bullBoardMiddleware);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1', companyRoutes);
 app.use('/api/v1', productRoutes);

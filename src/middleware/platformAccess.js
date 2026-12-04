@@ -19,3 +19,12 @@ export function requirePlatformAccess(permission) {
     }
   };
 }
+
+export function requirePlatformRole(...roles) {
+  return (req, _res, next) => {
+    if (!req.platformMembership || !roles.includes(req.platformMembership.role)) {
+      return next(new AppError(403, 'FORBIDDEN', 'Platform administrator access required'));
+    }
+    next();
+  };
+}
