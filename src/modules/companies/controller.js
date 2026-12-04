@@ -2,6 +2,9 @@ import * as companyService from './service.js';
 import * as authService from '../auth/service.js';
 import { validate } from '../../lib/validate.js';
 import { createUserSchema } from '../auth/validation.js';
+import { fileTypeFromBuffer } from 'file-type';
+import { AppError } from '../../middleware/errorHandler.js';
+import * as kybService from './kybService.js';
 import {
   companyPolicySchema,
   companyUpdateSchema,
@@ -10,6 +13,7 @@ import {
   memberRoleSchema,
   referenceParamsSchema
 } from './validation.js';
+import { kybSubmissionSchema } from './kybValidation.js';
 
 export async function getCompany(req, res, next) {
   try { res.json({ company: await companyService.getCompany(req.companyMembership.companyId) }); }
@@ -100,5 +104,37 @@ export async function updateCompanyVerificationPolicy(req, res, next) {
   try {
     const policy = await companyService.updateCompanyVerificationPolicy(req.companyMembership.companyId, req.auth.user.id, validate(companyPolicySchema, req.body));
     res.json({ policy });
+  } catch (error) { next(error); }
+}
+
+const kybFileTypes = {
+  'application/pdf': 'pdf',
+  'image/jpeg': 'jpg',
+  'image/png': 'png'
+};
+
+export async function submitCompanyVerification(req, res, next) {
+  try {
+    const input = validate(kybSubmissionSchema, req.body);
+    const files = {};
+    for (const [field, values] of Object.entries(req.files ?? {})) {
+      const file = values[0];
+      const detectedType = await fileTypeFromBuffer(file.buffer);
+      const extension = detectedType && kybFileTypes[detectedType.mime];
+      if (!extension) {
+        throw new AppError(400, 'INVALID_KYB_DOCUMENT', 'KYB documents must be valid PDF, JPEG, or PNG files');
+      }
+      files[field] = { buffer: file.buffer, contentType: detectedType.mime, extension };
+    }
+    if (!files.cacCertificate || !files.authorizationLetter) {
+      throw new AppError(400, 'KYB_DOCUMENT_REQUIRED', 'CAC certificate and company authorization letter are required');
+    }
+    const verification = await kybService.submitCompanyVerification(
+      req.companyMembership.companyId,
+      req.auth.user.id,
+      input,
+      files
+    );
+    res.status(201).json({ verification });
   } catch (error) { next(error); }
 }

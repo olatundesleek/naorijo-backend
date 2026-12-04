@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate.js';
 import { csrfProtection, requireCompanyMembership, requirePermission } from '../../middleware/companyAccess.js';
+import { uploadCompanyVerificationDocuments } from '../../middleware/companyVerificationUpload.js';
 import * as controller from './controller.js';
 
 const router = Router();
@@ -18,6 +19,7 @@ router.get('/companies/:companyId/invitations', requirePermission('members:read'
 router.post('/companies/:companyId/invitations', requirePermission('members:manage'), controller.createInvitation);
 router.get('/companies/:companyId/verification-policy', requirePermission('company:read'), controller.getCompanyVerificationPolicy);
 router.patch('/companies/:companyId/verification-policy', requirePermission('verification-policy:manage'), controller.updateCompanyVerificationPolicy);
+router.post('/companies/:companyId/verification', requirePermission('company:update'), uploadCompanyVerificationDocuments, controller.submitCompanyVerification);
 
 router.post('/invitations/accept', authenticate, csrfProtection, controller.acceptInvitation);
 

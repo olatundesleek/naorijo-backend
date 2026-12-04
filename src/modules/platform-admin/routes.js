@@ -7,6 +7,10 @@ import * as controller from './controller.js';
 const router = Router();
 
 router.use(authenticate);
+router.get('/company-verifications', requirePlatformAccess('companies:verification:read'), controller.listCompanyVerifications);
+router.get('/companies/:companyId/verification', requirePlatformAccess('companies:verification:read'), controller.getCompanyVerification);
+router.get('/companies/:companyId/verification/documents/:documentType', requirePlatformAccess('companies:verification:read'), controller.downloadCompanyVerificationDocument);
+router.patch('/companies/:companyId/verification/status', requirePlatformAccess('companies:manage'), csrfProtection, controller.changeCompanyVerificationStatus);
 router.get('/members', requirePlatformAccess('platform:members:read'), controller.listPlatformMembers);
 router.patch('/members/:userId/status', requirePlatformAccess('platform:members:manage'), csrfProtection, controller.deactivateUser);
 router.post('/members', requirePlatformAccess('platform:members:manage'), csrfProtection, controller.createPlatformMember);

@@ -32,6 +32,14 @@ enum CompanyRole {
   EDITOR
 }
 
+enum CompanyVerificationStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
 enum MembershipStatus {
   ACTIVE
   SUSPENDED
@@ -88,6 +96,10 @@ model User {
   sessions        LoginSession[]
   memberships     CompanyMember[]
   platformMembership PlatformMember?
+  verifiedCompanies Company[] @relation("CompanyVerifier")
+  submittedVerifications CompanyVerification[] @relation("VerificationSubmitter")
+  reviewedVerifications CompanyVerification[] @relation("VerificationReviewer")
+  companyVerificationChanges CompanyVerificationHistory[] @relation("VerificationHistoryActor")
   auditLogs       AuditLog[]
   invitations     Invitation[]    @relation("InvitationInviter")
   emailVerificationTokens EmailVerificationToken[]
@@ -144,18 +156,69 @@ model Company {
   name                    String
   slug                    String           @unique
   isActive                Boolean          @default(true)
+  verificationStatus      CompanyVerificationStatus @default(PENDING)
+  verifiedAt              DateTime?
+  verifiedById            String?
+  companyPhone            String?
+  companyEmail            String?
   defaultMaxSuccessfulUses Int              @default(1)
   defaultOveruseAction    OveruseAction    @default(WARN)
   defaultOveruseMessage   String?
   createdAt               DateTime         @default(now())
   updatedAt               DateTime         @updatedAt
   members                 CompanyMember[]
+  verifiedBy              User?             @relation("CompanyVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifications           CompanyVerification[]
+  verificationHistory     CompanyVerificationHistory[]
   products                Product[]
   auditLogs               AuditLog[]
   subscriptions           Subscription[]
   invitations             Invitation[]
   idempotencyKeys         IdempotencyKey[]
   printExportJobs         PrintExportJob[]
+
+  @@index([verificationStatus, createdAt])
+}
+
+model CompanyVerification {
+  id                       String    @id @default(cuid())
+  companyId                String
+  submittedById            String
+  cacNumber                String
+  cacCertificateUrl        String
+  memorandumArticlesUrl    String?
+  cacStatusReportUrl       String?
+  authorizationLetterUrl   String
+  boardResolutionUrl       String?
+  companySecretaryName     String
+  companySecretaryEmail    String
+  submittedAt              DateTime  @default(now())
+  reviewedAt               DateTime?
+  reviewedById             String?
+  rejectionReason          String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+  company                  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  submittedBy              User      @relation("VerificationSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy               User?     @relation("VerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, submittedAt])
+  @@index([cacNumber])
+}
+
+model CompanyVerificationHistory {
+  id             String                    @id @default(cuid())
+  companyId      String
+  changedById    String
+  previousStatus CompanyVerificationStatus
+  newStatus      CompanyVerificationStatus
+  reason         String?
+  createdAt      DateTime                  @default(now())
+  company        Company                   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  changedBy      User                      @relation("VerificationHistoryActor", fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([companyId, createdAt])
+  @@index([changedById, createdAt])
 }
 
 model CompanyMember {

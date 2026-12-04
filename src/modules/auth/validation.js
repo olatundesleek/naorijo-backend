@@ -15,7 +15,8 @@ export const registerCompanySchema = Joi.object({
   ...personName,
   companyName: Joi.string().trim().min(1).max(160).custom((value, helpers) =>
     slugify(value) ? value : helpers.error('string.companyName')
-  ).messages({ 'string.companyName': '"companyName" cannot form a valid company slug' }).required()
+  ).messages({ 'string.companyName': '"companyName" cannot form a valid company slug' }).required(),
+  companyPhone: Joi.string().trim().min(7).max(32).pattern(/^\+?[0-9][0-9\s().-]*$/).required()
 }).required();
 
 export const createUserSchema = Joi.object({

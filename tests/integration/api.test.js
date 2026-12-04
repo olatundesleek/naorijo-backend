@@ -191,6 +191,52 @@ describe('authentication API with mocked infrastructure', () => {
     expect(mocks.prisma.product.findFirst).not.toHaveBeenCalled();
   });
 
+  it('blocks product creation unless the company is active and approved', async () => {
+    mocks.prisma.company.findUnique.mockResolvedValue({
+      id: 'company-1', isActive: true, verificationStatus: 'UNDER_REVIEW'
+    });
+    const response = await request(app)
+      .post('/api/v1/companies/company-1/products')
+      .set('Cookie', `${env.COOKIE_NAME}=opaque`)
+      .set('X-CSRF-Token', 'csrf-value')
+      .send({ name: 'Test product' })
+      .expect(403);
+    expect(response.body.error.code).toBe('COMPANY_VERIFICATION_REQUIRED');
+    expect(mocks.prisma.product.create).not.toHaveBeenCalled();
+  });
+
+  it('blocks product creation for inactive companies even when approved', async () => {
+    mocks.prisma.company.findUnique.mockResolvedValue({
+      id: 'company-1', isActive: false, verificationStatus: 'APPROVED'
+    });
+    const response = await request(app)
+      .post('/api/v1/companies/company-1/products')
+      .set('Cookie', `${env.COOKIE_NAME}=opaque`)
+      .set('X-CSRF-Token', 'csrf-value')
+      .send({ name: 'Test product' })
+      .expect(403);
+    expect(response.body.error.code).toBe('COMPANY_INACTIVE');
+    expect(mocks.prisma.product.create).not.toHaveBeenCalled();
+  });
+
+  it('creates products for active, approved companies', async () => {
+    mocks.prisma.company.findUnique.mockResolvedValue({
+      id: 'company-1', isActive: true, verificationStatus: 'APPROVED'
+    });
+    mocks.prisma.product.create.mockResolvedValue({
+      id: 'product-1', displayId: 'PI000000000001', name: 'Test product',
+      slug: 'test-product', description: undefined, imageUrl: null, isActive: true,
+      createdAt: new Date()
+    });
+    await request(app)
+      .post('/api/v1/companies/company-1/products')
+      .set('Cookie', `${env.COOKIE_NAME}=opaque`)
+      .set('X-CSRF-Token', 'csrf-value')
+      .send({ name: 'Test product' })
+      .expect(201);
+    expect(mocks.prisma.product.create).toHaveBeenCalledTimes(1);
+  });
+
   it('deactivates an account and durably queues session revocation', async () => {
     mocks.prisma.platformMember.findFirst.mockResolvedValue({
       id: 'platform-admin', role: 'SUPER_ADMIN', status: 'ACTIVE'
@@ -328,7 +374,8 @@ describe('tenant and public verification boundaries', () => {
         id: 'new-company',
         displayId: 'CO000000000002',
         name: 'New Company',
-        slug: 'new-company'
+        slug: 'new-company',
+        companyPhone: '+234 801 234 5678'
       });
       mocks.prisma.companyMember.create.mockResolvedValue({ id: 'new-member' });
 
@@ -337,14 +384,27 @@ describe('tenant and public verification boundaries', () => {
         password: 'strong password 123',
         firstName: 'New',
         lastName: 'User',
-        companyName: 'New Company'
+        companyName: 'New Company',
+        companyPhone: '+234 801 234 5678'
       }).expect(201);
 
       expect(response.body.user).toMatchObject({
         email: 'new@example.com',
         verificationRequired: true
       });
-      expect(response.body.company).toMatchObject({ name: 'New Company', slug: 'new-company' });
+      expect(response.body.company).toMatchObject({
+        name: 'New Company',
+        slug: 'new-company',
+        companyPhone: '+234 801 234 5678'
+      });
+      expect(mocks.prisma.company.create).toHaveBeenCalledWith({
+        data: {
+          displayId: expect.any(String),
+          name: 'New Company',
+          slug: 'new-company',
+          companyPhone: '+234 801 234 5678'
+        }
+      });
       expect(mocks.prisma.companyMember.create).toHaveBeenCalledWith({
         data: { userId: 'new-user', companyId: 'new-company', role: 'ADMIN' }
       });

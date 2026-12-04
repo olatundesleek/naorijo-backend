@@ -2,6 +2,12 @@ import * as adminService from './service.js';
 import * as authService from '../auth/service.js';
 import { validate } from '../../lib/validate.js';
 import { createPlatformUserSchema } from '../auth/validation.js';
+import * as kybService from '../companies/kybService.js';
+import {
+  adminKybListSchema,
+  adminKybParamsSchema,
+  adminKybStatusSchema
+} from '../companies/kybValidation.js';
 import {
   auditQuerySchema,
   companyParamsSchema,
@@ -81,5 +87,47 @@ export async function assignSubscription(req, res, next) {
     const { planId } = validate(subscriptionAssignmentSchema, req.body);
     const subscription = await adminService.assignSubscription(req.auth.user.id, companyId, planId);
     res.status(201).json({ subscription });
+  } catch (error) { next(error); }
+}
+
+export async function listCompanyVerifications(req, res, next) {
+  try {
+    const result = await kybService.listCompanyVerifications(validate(adminKybListSchema, req.query));
+    res.json(result);
+  } catch (error) { next(error); }
+}
+
+export async function getCompanyVerification(req, res, next) {
+  try {
+    const { companyId } = validate(adminKybParamsSchema, req.params);
+    res.json({ company: await kybService.getCompanyVerification(companyId) });
+  } catch (error) { next(error); }
+}
+
+export async function changeCompanyVerificationStatus(req, res, next) {
+  try {
+    const { companyId } = validate(adminKybParamsSchema, req.params);
+    const company = await kybService.changeCompanyVerificationStatus(
+      companyId,
+      req.auth.user.id,
+      validate(adminKybStatusSchema, req.body)
+    );
+    res.json({ company });
+  } catch (error) { next(error); }
+}
+
+export async function downloadCompanyVerificationDocument(req, res, next) {
+  try {
+    const { companyId, documentType } = validate(adminKybParamsSchema, req.params);
+    const document = await kybService.getCompanyVerificationDocument(companyId, documentType);
+    res.set({ 'Cache-Control': 'no-store, private', Pragma: 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    if (document.redirectUrl) return res.redirect(302, document.redirectUrl);
+    res.type(document.contentType);
+    res.set('Content-Disposition', 'attachment');
+    document.stream.on('error', (error) => {
+      if (res.headersSent) return res.destroy(error);
+      next(error);
+    });
+    document.stream.pipe(res);
   } catch (error) { next(error); }
 }

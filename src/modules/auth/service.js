@@ -59,7 +59,14 @@ export async function registerCompany(input) {
         status: 'PENDING'
       }
     });
-    const company = await tx.company.create({ data: { displayId: generateDisplayId('CO'), name: input.companyName, slug: companySlug } });
+    const company = await tx.company.create({
+      data: {
+        displayId: generateDisplayId('CO'),
+        name: input.companyName,
+        slug: companySlug,
+        companyPhone: input.companyPhone
+      }
+    });
     await tx.companyMember.create({ data: { userId: createdUser.id, companyId: company.id, role: 'ADMIN' } });
     await tx.auditLog.create({
       data: { actorId: createdUser.id, companyId: company.id, action: 'company.registered', entityType: 'Company', entityId: company.id }
@@ -85,7 +92,13 @@ export async function registerCompany(input) {
       lastName: user.lastName,
       verificationRequired: true
     },
-    company: { id: user.company.id, displayId: user.company.displayId, name: user.company.name, slug: user.company.slug }
+    company: {
+      id: user.company.id,
+      displayId: user.company.displayId,
+      name: user.company.name,
+      slug: user.company.slug,
+      companyPhone: user.company.companyPhone
+    }
   };
 }
 

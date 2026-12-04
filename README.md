@@ -143,7 +143,7 @@ Password requirements for account creation and reset: 12–128 characters. Email
 
 | Method and path | Access | Request body | Success |
 |---|---|---|---|
-| `POST /api/v1/auth/register-company` | Public; max 5 requests/hour | `email`, `password`, `firstName`, `lastName`, `companyName`; optional `middleName` | `201`; returns pending `user` and new `company` |
+| `POST /api/v1/auth/register-company` | Public; max 5 requests/hour | `email`, `password`, `firstName`, `lastName`, `companyName`, `companyPhone`; optional `middleName` | `201`; returns pending `user` and new `company` |
 | `POST /api/v1/auth/login` | Public; login rate-limited | `email`, `password` (1–128 characters) | `200`; sets session cookie and returns user, memberships, `platformMembership`, `csrfToken` |
 | `GET /api/v1/auth/me` | Session | None | `200`; returns current user, memberships, platform membership, and current CSRF token |
 | `POST /api/v1/auth/logout` | Session + CSRF | None | `204`; revokes current session and clears cookie |
@@ -153,7 +153,7 @@ Password requirements for account creation and reset: 12–128 characters. Email
 | `POST /api/v1/auth/forgot-password` | Public; max 5 requests/hour | `email` | `202`; generic response to prevent account enumeration |
 | `POST /api/v1/auth/reset-password` | Public; max 5 requests/hour | `token` (32–256 characters), `password` (12–128 characters) | `200 { "reset": true }`; revokes all existing sessions |
 
-Company registration also requires `companyName` to be 1–160 trimmed characters and produce a valid company slug. The registration response includes `user.verificationRequired: true`. Email-verification links expire after 24 hours; password-reset links expire after one hour. Tokens are single-use.
+Company registration also requires `companyName` to be 1–160 trimmed characters and produce a valid company slug. `companyPhone` must be 7–32 characters and contain a phone number (optional leading `+`, digits, spaces, parentheses, periods, and hyphens). The registration response includes the saved `companyPhone` and `user.verificationRequired: true`. Email-verification links expire after 24 hours; password-reset links expire after one hour. Tokens are single-use.
 
 Login request:
 
@@ -173,7 +173,8 @@ Company registration request:
   "firstName": "Avery",
   "middleName": "Morgan",
   "lastName": "Taylor",
-  "companyName": "Example Goods"
+  "companyName": "Example Goods",
+  "companyPhone": "+234 801 234 5678"
 }
 ```
 
@@ -193,6 +194,7 @@ Company path parameters accept an internal company ID or its `CO...` display ID.
 | `POST /api/v1/companies/:companyId/members/:memberId/reactivate` | Company member with `members:manage` | None | `204` |
 | `GET /api/v1/companies/:companyId/invitations` | Company member with `members:read` | None | `200 { "invitations": [...] }` |
 | `POST /api/v1/companies/:companyId/invitations` | Company member with `members:manage` | `email`, `role` | `201 { "invitation": ... }` |
+| `POST /api/v1/companies/:companyId/verification` | Company `ADMIN` + CSRF | Multipart KYB fields and documents below | `201 { "verification": ... }` |
 | `POST /api/v1/invitations/accept` | Any signed-in user + CSRF | `token` (32–256 characters) | `200 { "member": ... }` |
 
 Valid company member roles are `ADMIN`, `PRODUCT_MANAGER`, and `EDITOR`. Invitation email has the same 254-character email validation as registration. A company needs an active subscription for member creation, invitations, and reactivation. Invitations expire after seven days and can only be accepted by a signed-in, email-verified user whose email matches the invitation. The last active `ADMIN` cannot be demoted, suspended, or deleted. Deleting a membership does not delete the user's account or memberships in other companies.
@@ -217,6 +219,10 @@ Create invitation:
   "role": "EDITOR"
 }
 ```
+
+Company KYB submission uses `multipart/form-data`: required text fields `cacNumber`, `companySecretaryName`, and `companySecretaryEmail`; required files `cacCertificate` and `authorizationLetter`; and optional files `memorandumArticles`, `cacStatusReport`, and `boardResolution`. Files must be valid PDF, JPEG, or PNG documents no larger than 10 MB each. Only company `ADMIN` members may submit; the company is determined from the authenticated membership, not request data. Companies already `UNDER_REVIEW` cannot submit again; rejected companies can resubmit. A valid submission sets the company status to `UNDER_REVIEW`.
+
+KYB documents are stored privately and are never returned as public storage URLs. A company verification response contains document-download endpoint references that are accessible only to authorized platform administrators.
 
 ### Verification policies
 
@@ -246,7 +252,7 @@ Company, product, and batch path IDs accept an internal ID or a display ID. Prod
 | Method and path | Access | Request body / query / headers | Success |
 |---|---|---|---|
 | `GET /api/v1/companies/:companyId/products` | `products:read` | None | `200 { "products": [...] }` |
-| `POST /api/v1/companies/:companyId/products` | `products:create` | `name` required; optional `slug`, `description` | `201 { "product": ... }` |
+| `POST /api/v1/companies/:companyId/products` | `products:create`; company must be active and `APPROVED` | `name` required; optional `slug`, `description` | `201 { "product": ... }` |
 | `GET /api/v1/companies/:companyId/products/:productId` | `products:read` | None | `200 { "product": ... }` |
 | `PATCH /api/v1/companies/:companyId/products/:productId` | `products:update` | At least one supported product field | `200 { "product": ... }` |
 | `POST /api/v1/companies/:companyId/products/:productId/image` | `products:update` + CSRF | Multipart `image` file; JPEG/PNG/WebP, max 5 MB | `200 { "product": ... }` |
@@ -319,13 +325,17 @@ All platform routes require a signed-in user with an active platform membership 
 | `POST /api/v1/platform-admin/members` | `platform:members:manage` | Account fields plus platform `role` | `201`; verification email is sent |
 | `GET /api/v1/platform-admin/companies` | `companies:read` | None | `200 { "companies": [...] }` |
 | `PATCH /api/v1/platform-admin/companies/:companyId/status` | `companies:manage` | `isActive` boolean | `200 { "company": ... }` |
+| `GET /api/v1/platform-admin/company-verifications` | `companies:verification:read` | Optional `status` (defaults to `UNDER_REVIEW`), `search`, `page`, `pageSize` (max 100) | `200` with paginated company KYB summaries |
+| `GET /api/v1/platform-admin/companies/:companyId/verification` | `companies:verification:read` | None | `200 { "company": ... }` with KYB details and status history |
+| `GET /api/v1/platform-admin/companies/:companyId/verification/documents/:documentType` | `companies:verification:read` | Document type: `cacCertificate`, `memorandumArticles`, `cacStatusReport`, `authorizationLetter`, or `boardResolution` | Private document download; unavailable optional documents return `404` |
+| `PATCH /api/v1/platform-admin/companies/:companyId/verification/status` | `companies:manage` + CSRF | `status` (`APPROVED`, `REJECTED`, `UNDER_REVIEW`, or `SUSPENDED`); `reason` required for rejection or suspension | `200 { "company": ... }`; status changes are audited |
 | `GET /api/v1/platform-admin/audit-logs` | `audit:read` | Query `page` (default 1, integer ≥ 1); 50 per page | `200 { "logs": [...], "page": n, "pageSize": 50 }` |
 | `GET /api/v1/platform-admin/plans` | `plans:read` | None | `200 { "plans": [...] }` |
 | `POST /api/v1/platform-admin/plans` | `plans:manage` | Plan fields below | `201 { "plan": ... }` |
 | `PATCH /api/v1/platform-admin/plans/:planId` | `plans:manage` | At least one supported plan field | `200 { "plan": ... }` |
 | `POST /api/v1/platform-admin/companies/:companyId/subscriptions` | `subscriptions:manage` | `planId` non-empty string | `201 { "subscription": ... }` |
 
-Platform roles are `SUPER_ADMIN`, `PLATFORM_ADMIN`, `PLATFORM_SUPPORT`, and `PLATFORM_VIEWER`. Only a `SUPER_ADMIN` can assign `SUPER_ADMIN` or `PLATFORM_ADMIN`; the remaining roles may be created by an authorized platform-member manager.
+Platform roles are `SUPER_ADMIN`, `PLATFORM_ADMIN`, `PLATFORM_SUPPORT`, and `PLATFORM_VIEWER`. KYB data and document downloads are restricted to `SUPER_ADMIN` and `PLATFORM_ADMIN`; company verification status changes require `companies:manage`. Only a `SUPER_ADMIN` can assign `SUPER_ADMIN` or `PLATFORM_ADMIN`; the remaining roles may be created by an authorized platform-member manager.
 
 Plan create fields:
 
@@ -417,6 +427,7 @@ The permission checks listed alongside each route are authoritative; role summar
 
 ### Verification item creation and printing
 
+- A company `ADMIN` must submit the required KYB documents and wait for platform approval before creating products. Rejected companies may submit updated documents for another review.
 - Create a product, then a batch, and generate items with a unique idempotency key for each distinct generation operation.
 - The generation response deliberately does not contain concealed codes. Use the returned print export ID to download the one-time export while authorized.
 - Handle the export response as sensitive attachment data. It is not safe to retry a successful download; use the exports list to check whether it has already been consumed.
@@ -447,6 +458,7 @@ The default test run uses mocked PostgreSQL/Redis boundaries. Live PostgreSQL/Re
 - Configure retention for IP/device metadata under applicable privacy requirements.
 - Redis and PostgreSQL are both checked for session validity; durable session, user, company, and membership status is rechecked on protected requests.
 - `CORS_ORIGINS` is an exact-origin allowlist. Do not allow arbitrary origins while using credentialed cookies.
+- KYB files use the configured private S3 or Cloudinary storage provider. Keep the S3 bucket private; file access is proxied through the admin API or issued as a short-lived signed Cloudinary download.
 
 ## External integrations and limitations
 

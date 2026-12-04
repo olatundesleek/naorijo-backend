@@ -23,12 +23,12 @@ export function roleHasPermission(role, permission) {
 
 export const platformPermissions = Object.freeze({
   SUPER_ADMIN: [
-    'platform:members:read', 'platform:members:manage', 'companies:read',
+    'platform:members:read', 'platform:members:manage', 'companies:read', 'companies:verification:read',
     'companies:manage', 'audit:read', 'plans:read', 'plans:manage',
     'subscriptions:manage'
   ],
   PLATFORM_ADMIN: [
-    'platform:members:read', 'platform:members:manage', 'companies:read',
+    'platform:members:read', 'platform:members:manage', 'companies:read', 'companies:verification:read',
     'companies:manage', 'audit:read', 'plans:read', 'plans:manage',
     'subscriptions:manage'
   ],

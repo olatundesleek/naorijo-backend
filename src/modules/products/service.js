@@ -25,15 +25,27 @@ export async function listProducts(companyId) {
 
 export async function createProduct(companyId, actorId, body) {
   const input = body;
-  const product = await prisma.product.create({
-    data: {
-      displayId: generateDisplayId('PI'), companyId, name: input.name,
-      slug: slugify(input.slug ?? input.name), description: input.description
-    },
-    select: { id: true, displayId: true, name: true, slug: true, description: true, imageUrl: true, isActive: true, createdAt: true }
+  return serializableTransaction(async (tx) => {
+    const company = await tx.company.findUnique({
+      where: { id: companyId },
+      select: { id: true, isActive: true, verificationStatus: true }
+    });
+    if (!company) throw new AppError(404, 'NOT_FOUND', 'Company was not found');
+    if (!company.isActive) throw new AppError(403, 'COMPANY_INACTIVE', 'An inactive company cannot create products');
+    if (company.verificationStatus !== 'APPROVED') {
+      throw new AppError(403, 'COMPANY_VERIFICATION_REQUIRED', 'Company verification must be approved before creating products');
+    }
+
+    const product = await tx.product.create({
+      data: {
+        displayId: generateDisplayId('PI'), companyId, name: input.name,
+        slug: slugify(input.slug ?? input.name), description: input.description
+      },
+      select: { id: true, displayId: true, name: true, slug: true, description: true, imageUrl: true, isActive: true, createdAt: true }
+    });
+    await tx.auditLog.create({ data: { actorId, companyId, action: 'product.created', entityType: 'Product', entityId: product.id } });
+    return product;
   });
-  await prisma.auditLog.create({ data: { actorId, companyId, action: 'product.created', entityType: 'Product', entityId: product.id } });
-  return product;
 }
 
 export async function getProduct(companyId, productId) {
